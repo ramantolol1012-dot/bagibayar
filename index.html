@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BagiBayar — Patungan & Link Bayar Stellar (Testnet)</title>
+<style>
+  body{font-family:system-ui,sans-serif;margin:0;background:#0b1020;color:#eef2ff}
+  main{max-width:720px;margin:0 auto;padding:24px 16px 64px}
+  h1{font-size:28px;margin:8px 0} .sub{color:#aab4d6}
+  section{background:#141b36;border:1px solid #26305c;border-radius:14px;padding:18px;margin:18px 0}
+  label{display:block;font-size:13px;color:#aab4d6;margin:12px 0 4px}
+  input{width:100%;box-sizing:border-box;padding:10px;border-radius:8px;border:1px solid #33407a;background:#0b1020;color:#fff}
+  button{margin-top:14px;padding:11px 18px;border:0;border-radius:9px;background:#4f7cff;color:#fff;font-weight:600;cursor:pointer}
+  pre{white-space:pre-wrap;word-break:break-all;background:#0b1020;padding:12px;border-radius:8px;font-size:13px}
+  a{color:#8fb0ff}.warn{color:#ffd479;font-size:13px}
+</style>
+</head>
+<body>
+<main>
+  <h1>BagiBayar</h1>
+  <p class="sub">Patungan &amp; link pembayaran Stellar untuk warung, bengkel, dan komunitas Indonesia.
+  Berjalan di <b>Stellar Testnet</b> — tanpa dana asli, tanpa menyimpan secret key.</p>
+
+  <section>
+    <h2>1. Bagi tagihan</h2>
+    <label>Alamat Stellar penerima (G…)</label>
+    <input id="dest" placeholder="G...">
+    <label>Total tagihan (Rp)</label>
+    <input id="total" type="number" value="150000">
+    <label>Jumlah orang</label>
+    <input id="people" type="number" value="4">
+    <label>Kurs acuan (Rp per 1 XLM, isi manual)</label>
+    <input id="rate" type="number" value="5000">
+    <label>Memo (maks 28 karakter)</label>
+    <input id="memo" value="patungan bengkel">
+    <button id="splitBtn">Hitung &amp; buat link</button>
+    <pre id="splitOut">Hasil muncul di sini.</pre>
+  </section>
+
+  <section>
+    <h2>2. Cek akun di Horizon Testnet</h2>
+    <label>Alamat Stellar (G…)</label>
+    <input id="acc" placeholder="G...">
+    <button id="accBtn">Cek saldo testnet</button>
+    <pre id="accOut">—</pre>
+  </section>
+
+  <section>
+    <h2>3. Verifikasi transaksi</h2>
+    <label>Hash transaksi (64 hex)</label>
+    <input id="hash" placeholder="abc123…">
+    <button id="txBtn">Verifikasi di Horizon</button>
+    <pre id="txOut">—</pre>
+  </section>
+
+  <p class="warn">Keamanan: BagiBayar tidak pernah meminta seed/secret key.
+  Link pembayaran memakai format SEP-0007 (<code>web+stellar:pay</code>) dan dibuka di wallet pengguna sendiri.</p>
+</main>
+<script type="module">
+import { splitBill, paymentUri, shareLink, fetchAccount, fetchTransaction, isValidStellarAddress } from "./lib.js";
+const $ = (id) => document.getElementById(id);
+const q = new URLSearchParams(location.search);
+if (q.get("to")) { $("dest").value = q.get("to"); $("acc").value = q.get("to"); }
+if (q.get("memo")) $("memo").value = q.get("memo");
+
+$("splitBtn").onclick = () => {
+  try {
+    const dest = $("dest").value.trim();
+    if (!isValidStellarAddress(dest)) throw new Error("Alamat penerima tidak valid (harus G… 56 karakter).");
+    const s = splitBill(Number($("total").value), Number($("people").value), Number($("rate").value));
+    const uri = paymentUri({ destination: dest, amountXlm: s.perPersonXlm, memo: $("memo").value });
+    const link = shareLink(location.href.split("?")[0], {
+      destination: dest, amountXlm: s.perPersonXlm, memo: $("memo").value });
+    $("splitOut").textContent =
+      `Per orang: Rp${s.perPersonIdr.toLocaleString("id-ID")} ≈ ${s.perPersonXlm} XLM\n` +
+      `Total terkumpul: Rp${s.collectedIdr.toLocaleString("id-ID")} (buffer pembulatan Rp${s.roundingBufferIdr})\n\n` +
+      `URI bayar (SEP-0007):\n${uri}\n\nLink dibagikan:\n${link}`;
+  } catch (e) { $("splitOut").textContent = "Error: " + e.message; }
+};
+$("accBtn").onclick = async () => {
+  $("accOut").textContent = "Memuat…";
+  try { $("accOut").textContent = JSON.stringify(await fetchAccount($("acc").value.trim()), null, 2); }
+  catch (e) { $("accOut").textContent = "Error: " + e.message; }
+};
+$("txBtn").onclick = async () => {
+  $("txOut").textContent = "Memuat…";
+  try { $("txOut").textContent = JSON.stringify(await fetchTransaction($("hash").value.trim()), null, 2); }
+  catch (e) { $("txOut").textContent = "Error: " + e.message; }
+};
+</script>
+</body>
+</html>
